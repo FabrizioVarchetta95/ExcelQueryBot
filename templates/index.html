@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ExcelQueryBot</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Header ── */
+    header {
+      background: #1a1d2e;
+      border-bottom: 1px solid #2d3148;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 18px;
+      font-weight: 700;
+      color: #7c85ff;
+    }
+    .logo svg { flex-shrink: 0; }
+
+    /* ── Upload area ── */
+    .upload-zone {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    #upload-label {
+      cursor: pointer;
+      background: #2d3148;
+      border: 1px dashed #4a5180;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 13px;
+      color: #a0aec0;
+      transition: all .2s;
+      white-space: nowrap;
+    }
+    #upload-label:hover { background: #363b5e; color: #e2e8f0; border-color: #7c85ff; }
+    #reset-btn {
+      cursor: pointer;
+      background: transparent;
+      border: 1px solid #3a4060;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+      color: #718096;
+      transition: all .2s;
+    }
+    #reset-btn:hover { border-color: #7c85ff; color: #7c85ff; }
+    #file-input { display: none; }
+    #upload-status {
+      font-size: 12px;
+      color: #68d391;
+      max-width: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #upload-status.error { color: #fc8181; }
+
+    /* ── Schema pill ── */
+    #schema-info {
+      display: none;
+      gap: 6px;
+      flex-wrap: wrap;
+      max-width: 500px;
+    }
+    .col-pill {
+      background: #1e2235;
+      border: 1px solid #3a4060;
+      border-radius: 12px;
+      padding: 3px 10px;
+      font-size: 11px;
+      color: #9aa5ce;
+    }
+
+    /* ── Chat container ── */
+    main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* ── Empty state ── */
+    #empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      opacity: .5;
+    }
+    #empty-state svg { opacity: .4; }
+    #empty-state p { font-size: 15px; color: #718096; text-align: center; }
+
+    /* ── Messages ── */
+    .message { display: flex; gap: 12px; max-width: 860px; width: 100%; }
+    .message.user { align-self: flex-end; flex-direction: row-reverse; }
+    .message.assistant { align-self: flex-start; }
+
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    .message.user .avatar { background: #4a5568; }
+    .message.assistant .avatar { background: #2d3148; }
+
+    .bubble {
+      background: #1a1d2e;
+      border: 1px solid #2d3148;
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 14px;
+      line-height: 1.6;
+      max-width: 100%;
+    }
+    .message.user .bubble {
+      background: #2d3a5e;
+      border-color: #3d4f7e;
+    }
+
+    /* ── SQL block inside bubble ── */
+    .sql-block {
+      margin-top: 10px;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .sql-toggle {
+      background: #0f1117;
+      border: 1px solid #2d3148;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 11px;
+      color: #7c85ff;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 8px;
+    }
+    .sql-toggle:hover { background: #1a1d2e; }
+    .sql-code {
+      display: none;
+      margin-top: 6px;
+      background: #0f1117;
+      border: 1px solid #2d3148;
+      border-radius: 8px;
+      padding: 12px;
+      font-family: 'Fira Mono', 'Courier New', monospace;
+      font-size: 12px;
+      color: #7c85ff;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .sql-code.open { display: block; }
+
+    /* ── Result table ── */
+    .result-meta {
+      font-size: 12px;
+      color: #68d391;
+      margin-bottom: 10px;
+    }
+    .result-meta.empty { color: #f6ad55; }
+    .table-wrap {
+      overflow-x: auto;
+      border-radius: 8px;
+      border: 1px solid #2d3148;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 13px;
+    }
+    thead tr { background: #1e2235; }
+    th {
+      padding: 9px 14px;
+      text-align: left;
+      font-weight: 600;
+      color: #9aa5ce;
+      white-space: nowrap;
+      border-bottom: 1px solid #2d3148;
+    }
+    tbody tr:nth-child(even) { background: #141624; }
+    tbody tr:hover { background: #1e2235; }
+    td {
+      padding: 8px 14px;
+      color: #e2e8f0;
+      border-bottom: 1px solid #1e2235;
+    }
+
+    /* ── Error bubble ── */
+    .error-msg {
+      color: #fc8181;
+      font-size: 13px;
+    }
+
+    /* ── Typing indicator ── */
+    .typing { display: flex; align-items: center; gap: 5px; padding: 4px 2px; }
+    .typing span {
+      width: 7px; height: 7px;
+      background: #4a5180;
+      border-radius: 50%;
+      animation: bounce .8s infinite;
+    }
+    .typing span:nth-child(2) { animation-delay: .15s; }
+    .typing span:nth-child(3) { animation-delay: .30s; }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: translateY(0); }
+      40% { transform: translateY(-6px); }
+    }
+
+    /* ── Input bar ── */
+    footer {
+      background: #1a1d2e;
+      border-top: 1px solid #2d3148;
+      padding: 16px 24px;
+      flex-shrink: 0;
+    }
+    .input-row {
+      display: flex;
+      gap: 10px;
+      max-width: 860px;
+      margin: 0 auto;
+    }
+    #msg-input {
+      flex: 1;
+      background: #0f1117;
+      border: 1px solid #2d3148;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 14px;
+      color: #e2e8f0;
+      outline: none;
+      transition: border-color .2s;
+      resize: none;
+      max-height: 120px;
+    }
+    #msg-input:focus { border-color: #7c85ff; }
+    #msg-input::placeholder { color: #4a5568; }
+
+    #send-btn {
+      background: #7c85ff;
+      border: none;
+      border-radius: 10px;
+      padding: 0 20px;
+      cursor: pointer;
+      color: #fff;
+      font-weight: 600;
+      font-size: 14px;
+      transition: background .2s, opacity .2s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #send-btn:hover { background: #6470e8; }
+    #send-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #2d3148; border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#7c85ff" stroke-width="2">
+      <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>
+    </svg>
+    ExcelQueryBot
+  </div>
+
+  <div id="schema-info">
+    {% if columns %}
+      {% for col in columns %}
+        <span class="col-pill">{{ col }}</span>
+      {% endfor %}
+    {% endif %}
+  </div>
+
+  <div class="upload-zone">
+    <button id="reset-btn" onclick="resetChat()" title="Nuova conversazione">&#8635; Reset</button>
+    <label id="upload-label" for="file-input">
+      + Carica Excel (.xlsx)
+    </label>
+    <input type="file" id="file-input" accept=".xlsx,.xls" />
+    <span id="upload-status">
+      {% if has_data %}Dati caricati — scrivi una domanda{% endif %}
+    </span>
+  </div>
+</header>
+
+<main id="chat">
+  <div id="empty-state" {% if has_data %}style="display:none"{% endif %}>
+    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+      <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>
+    </svg>
+    <p>Carica un file Excel per iniziare.<br/>Poi scrivi la tua domanda in italiano.</p>
+  </div>
+</main>
+
+<footer>
+  <div class="input-row">
+    <textarea id="msg-input" rows="1"
+      placeholder="Es: mostrami i prodotti con prezzo inferiore a 50€..."
+      {% if not has_data %}disabled{% endif %}></textarea>
+    <button id="send-btn" {% if not has_data %}disabled{% endif %}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+      </svg>
+      Invia
+    </button>
+  </div>
+</footer>
+
+<script>
+  const chat    = document.getElementById('chat');
+  const input   = document.getElementById('msg-input');
+  const sendBtn = document.getElementById('send-btn');
+  const fileInput  = document.getElementById('file-input');
+  const uploadStatus = document.getElementById('upload-status');
+  const schemaInfo   = document.getElementById('schema-info');
+  const emptyState   = document.getElementById('empty-state');
+
+  // ── Auto-grow textarea ──────────────────────────────────────────────────────
+  input.addEventListener('input', () => {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+  });
+
+  // ── Send on Enter (Shift+Enter = newline) ───────────────────────────────────
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
+  });
+  sendBtn.addEventListener('click', handleSend);
+
+  // ── Upload ──────────────────────────────────────────────────────────────────
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    uploadStatus.textContent = 'Caricamento...';
+    uploadStatus.className = '';
+
+    const fd = new FormData();
+    fd.append('file', file);
+
+    try {
+      const res = await fetch('/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+
+      if (data.success) {
+        uploadStatus.textContent = `${data.filename} — ${data.row_count} righe`;
+        uploadStatus.className = '';
+        renderSchemaInfo(data.columns);
+        input.disabled = false;
+        sendBtn.disabled = false;
+        emptyState.style.display = 'none';
+        appendSystemMsg(`File caricato: <strong>${data.filename}</strong> — ${data.row_count} righe, colonne: ${data.columns.join(', ')}`);
+      } else {
+        uploadStatus.textContent = data.error;
+        uploadStatus.className = 'error';
+      }
+    } catch (err) {
+      uploadStatus.textContent = 'Errore di rete';
+      uploadStatus.className = 'error';
+    }
+    fileInput.value = '';
+  });
+
+  function renderSchemaInfo(columns) {
+    schemaInfo.innerHTML = columns.map(c => `<span class="col-pill">${c}</span>`).join('');
+    schemaInfo.style.display = 'flex';
+  }
+
+  // ── Send message ────────────────────────────────────────────────────────────
+  async function handleSend() {
+    const text = input.value.trim();
+    if (!text || sendBtn.disabled) return;
+
+    appendMessage('user', text);
+    input.value = '';
+    input.style.height = 'auto';
+    sendBtn.disabled = true;
+
+    const typingId = appendTyping();
+
+    try {
+      const res = await fetch('/query', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text })
+      });
+      const data = await res.json();
+      removeTyping(typingId);
+
+      if (data.success) {
+        appendResult(data);
+      } else {
+        appendError(data.sql || null, data.error);
+      }
+    } catch (err) {
+      removeTyping(typingId);
+      appendError(null, 'Errore di connessione al server.');
+    }
+
+    sendBtn.disabled = false;
+    input.focus();
+    scrollBottom();
+  }
+
+  // ── DOM helpers ─────────────────────────────────────────────────────────────
+  function appendMessage(role, text) {
+    const div = document.createElement('div');
+    div.className = `message ${role}`;
+    div.innerHTML = `
+      <div class="avatar">${role === 'user' ? '👤' : '🤖'}</div>
+      <div class="bubble">${escHtml(text)}</div>`;
+    chat.appendChild(div);
+    scrollBottom();
+    return div;
+  }
+
+  function appendResult(data) {
+    const div = document.createElement('div');
+    div.className = 'message assistant';
+
+    const metaClass = data.count === 0 ? 'result-meta empty' : 'result-meta';
+    const metaText  = data.count === 0
+      ? 'Nessun risultato trovato.'
+      : `${data.count} riga${data.count !== 1 ? 'e' : ''} trovata${data.count !== 1 ? '' : ''}.`;
+
+    let tableHtml = '';
+    if (data.count > 0) {
+      const headers = data.columns.map(c => `<th>${escHtml(c)}</th>`).join('');
+      const bodyRows = data.rows.map(row =>
+        `<tr>${row.map(cell => `<td>${cell === null ? '<em style="color:#4a5568">null</em>' : escHtml(String(cell))}</td>`).join('')}</tr>`
+      ).join('');
+      tableHtml = `<div class="table-wrap"><table><thead><tr>${headers}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+    }
+
+    const sqlId = 'sql-' + Date.now();
+    div.innerHTML = `
+      <div class="avatar">🤖</div>
+      <div class="bubble">
+        <div class="${metaClass}">${metaText}</div>
+        ${tableHtml}
+        <button class="sql-toggle" onclick="toggleSql('${sqlId}')">&#8811; SQL generato</button>
+        <div class="sql-code" id="${sqlId}">${escHtml(data.sql)}</div>
+      </div>`;
+    chat.appendChild(div);
+    scrollBottom();
+  }
+
+  function appendError(sql, errMsg) {
+    const div = document.createElement('div');
+    div.className = 'message assistant';
+    const sqlId = 'sql-' + Date.now();
+    const sqlBlock = sql
+      ? `<button class="sql-toggle" onclick="toggleSql('${sqlId}')">&#8811; SQL generato</button>
+         <div class="sql-code" id="${sqlId}">${escHtml(sql)}</div>`
+      : '';
+    div.innerHTML = `
+      <div class="avatar">🤖</div>
+      <div class="bubble">
+        <div class="error-msg">Errore: ${escHtml(errMsg)}</div>
+        ${sqlBlock}
+      </div>`;
+    chat.appendChild(div);
+    scrollBottom();
+  }
+
+  function appendSystemMsg(html) {
+    const div = document.createElement('div');
+    div.style.cssText = 'text-align:center;font-size:12px;color:#4a5568;padding:4px 0';
+    div.innerHTML = html;
+    chat.appendChild(div);
+    scrollBottom();
+  }
+
+  function appendTyping() {
+    const id = 'typing-' + Date.now();
+    const div = document.createElement('div');
+    div.className = 'message assistant';
+    div.id = id;
+    div.innerHTML = `<div class="avatar">🤖</div><div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div>`;
+    chat.appendChild(div);
+    scrollBottom();
+    return id;
+  }
+  function removeTyping(id) {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+  }
+
+  function toggleSql(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('open');
+  }
+
+  function scrollBottom() {
+    chat.scrollTop = chat.scrollHeight;
+  }
+
+  function escHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // ── Reset conversazione ─────────────────────────────────────────────────────
+  async function resetChat() {
+    await fetch('/reset', { method: 'POST' });
+    chat.innerHTML = '';
+    const empty = document.createElement('div');
+    empty.id = 'empty-state';
+    empty.style.cssText = 'flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;opacity:.5';
+    empty.innerHTML = '<p style="font-size:15px;color:#718096;text-align:center">Conversazione azzerata.<br/>Fai una nuova domanda.</p>';
+    chat.appendChild(empty);
+  }
+
+  // ── Init schema if already loaded ───────────────────────────────────────────
+  {% if columns %}
+    renderSchemaInfo({{ columns | tojson }});
+  {% endif %}
+</script>
+</body>
+</html>
